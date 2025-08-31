@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html class="sl-root decks export offline loaded">
+
+<head>
+	<meta name="viewport"
+		content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, minimal-ui">
+	<meta charset="utf-8">
+
+	<link rel="manifest" href='data:application/manifest+json,{"display": "standalone", "name": "timerText"}' />
+	<title>Sheets Slides App</title>
+
+	<link rel="stylesheet" type="text/css" href="dist/offline-v2.css">
+	<style>
+		.fragment.blur {
+			filter: blur(5px);
+		}
+		.fragment.blur.visible {
+			filter: none;
+		}
+	</style>
+</head>
+
+<body class="reveal-viewport theme-font-montserrat theme-color-white-blue">
+	<div class="reveal">
+		<div class="slides" id="slides">
+			<section style="top: 350px;" id="placeholder">Loading Slides</section>
+		</div>
+	</div>
+
+	<!-- OBS WebSocket Server -->
+	<script src='lib/obs-ws.js'></script>
+    <script src='js/obsConnect.js'></script>
+	
+	<!-- Reveal Slides -->
+	<script src="dist/reveal.js"></script>
+	<!-- <script src="dist/offline.js"></script> -->
+	
+	<script src="lib/handlebars.min.js"></script>
+
+	<!-- Get Data from Google Sheet -->
+    <script src='js/getSheetsData.js'></script>
+    	
+	<!-- Initialize the presentation -->
+	<script>
+		let tableData;
+
+		Reveal.initialize({
+			width: 1280,
+			height: 720,
+			margin: 0.0,
+			controls: false,
+			transition: "fade",
+			backgroundTransition: "fade",
+			progress: false,
+		});
+		
+		Reveal.on('ready', event => {
+			console.log("reveal ready to run");
+			const paramsString = window.location.search;
+            const searchParams = new URLSearchParams(paramsString);
+            
+            const tableData = {} 
+            tableData.sheetID = searchParams.get("sheetID")
+			tableData.sheetName = searchParams.get("sheetName");
+			tableData.sheetRange = searchParams.get("sheetRange");
+			getSheetData(tableData);
+		})
+
+		//called from the script getSheetData.js
+		function loadData(headers, data){
+            console.log("load data", headers, data);
+			createSlides(data);
+			tableData = data;
+		}
+
+		async function createSlides(slidesContent) {
+			document.getElementById('placeholder').remove();
+
+			console.log("load slides", slidesContent)
+			for (let i = 0; i < slidesContent.length; i++) {
+				// 1. Select the parent element
+				const parentElement = document.getElementById('slides');
+
+				// 2. Create the new element
+				const newElement = document.createElement('section');
+
+				// 3. Add content to the new element (optional)
+				slidesContent[i].Duration = "";
+				// newElement.id = `slide {{}}i}`
+				// // 4. Append the new element
+				// parentElement.appendChild(newElement);
+				// Reveal.next()
+			}
+
+			const slideData = [
+								{
+									id: 0,
+									title: "Introduction",
+									content: "Welcome to this presentation!",
+									items: ["Point 1", "Point 2"]
+								},
+								{
+									id: 1,	
+									title: "Key Concepts",
+									content: "Understanding the core ideas.",
+									items: ["Concept A", "Concept B", "Concept C"]
+								}
+
+							];
+			
+			console.log("slide data", slideData)
+			const source = document.getElementById('slide-template').innerHTML;
+			const template = Handlebars.compile(source);
+			const slidesContainer = document.getElementById('slides');
+
+			slidesContent.forEach(data => {
+				const html = template(data);
+				slidesContainer.innerHTML += html;
+			});
+
+			Reveal.slide(0)
+
+			console.log("slide creation complete")
+		return;
+		}
+
+		async function changeAgendaItem(slideID){
+			//hide
+			disableSource('Meeting', 'lower_Thirds+').then(async () =>
+				await setTimeout( () => {
+					Reveal.slide(slideID);
+					//show
+					enableSource('Meeting', 'lower_Thirds+');
+				}
+				, 300)		
+			)
+		}
+
+		window.addEventListener(`lowerSectionChange`, function (event) {
+            //section command
+			console.log("message received: ", event)
+			if(event.detail.msg.setSection){
+				console.log(tableData, event.detail.msg.setSection)
+				// console.log(tableData.findIndex( (section) => {
+				// 	return section.Section === event.detail.msg.setSection;
+				// 	})
+				// )
+				const slideNumber = event.detail.msg.setSection;
+				changeAgendaItem(slideNumber);
+			}
+			
+		})
+
+		async function enableSource(sceneName, sourceName) {
+			//Get the Scene Item Id number
+			const sceneItemId = await obs.call("GetSceneItemId",{
+				sceneName: sceneName,
+				sourceName: sourceName,
+			})
+			//Set the 'Next Slide' Source to Enabled    
+			await obs.call("SetSceneItemEnabled", {
+				sceneName: sceneName,
+				sceneItemId: Number(sceneItemId.sceneItemId),
+				sceneItemEnabled: true
+			});
+		}	
+		
+		async function disableSource(sceneName, sourceName) {
+			//Get the Scene Item Id number
+            const sceneItemId = await obs.call("GetSceneItemId",{
+				sceneName: sceneName,
+                sourceName: sourceName,
+            })
+			//Set the 'Next Slide' Source to Enabled    
+            await obs.call("SetSceneItemEnabled", {
+				sceneName: sceneName,
+                sceneItemId: Number(sceneItemId.sceneItemId),
+                sceneItemEnabled: false
+            });
+        }
+    </script>
+
+	<!-- <script id="slide-template" type="text/x-handlebars-template">
+		<section>
+			<h2>{{title}}</h2>
+			<p>{{content}}</p>
+			{{#if items}}
+				<ul>
+					{{#each items}}
+						<li>{{this}}</li>
+					{{/each}}
+				</ul>
+			{{/if}}
+		</section>
+	</script> -->
+
+	<!-- <script id="slide-template" type="text/x-handlebars-template">
+		<section>
+		 		<div class="sl-block" style="height: auto; width: 80px; left: 40px; top: 1px;">
+		 			<div class="sl-block-content" style="z-index: 12; text-align: center;">
+		 				<h2 id="sectionIcon-{{id}}">🎙️</h2>
+		 			</div>
+		 		</div>
+		 		<div class="sl-block" style="width: 447px; left: 120px; top: 6.5px; height: auto;">
+		 			<div class="sl-block-content" style="z-index: 11; font-size: 85%; text-align: left; color: rgb(238, 238, 238);">
+		 				<h2 id="Section-{{id}}"><strong><span style="font-size:1.0em;">{{Section}}</span></strong></h2>
+		 			</div>
+		 		</div>
+		 		<div class="sl-block" style="height: auto; width: 610px; left: 560px; top: 6.5px;">
+		 			<div class="sl-block-content" style="z-index: 13; font-size: 85%; color: rgb(238, 238, 238);font-weight: 900;">
+		 				<h2 id="speaker-{{id}}" style="text-align:left"><span style="font-size:1.0em">{{Name}}</span>
+		 				</h2>
+		 			</div>
+		 		</div>
+		 		<div class="sl-block" style="width: 1280px; height: 720px; left: 0px; top: 1px;">
+		 			<div class="sl-block-content" style="z-index: 10;">
+		 				<svg xmlns="http://www.w3.org/2000/svg"
+		 					version="1.1" width="100%" height="100%" preserveaspectratio="none" viewbox="0 0 1280 720">
+		 					<rect width="1280" height="720" rx="0" ry="0" class="shape-element" fill="#004063"></rect>
+		 				</svg>
+		 			</div>
+				</div>
+			</section>
+		</script> -->
+		<script id="slide-template" type="text/x-handlebars-template">
+			<section>
+{{#if Project}}
+    <span class="fragment fade-right" data-fragment-index="1">
+        <span class="fragment fade-out" data-fragment-index="2">
+            <div class="sl-block sl-block-group" data-block-type="group" data-name="group-431983" data-block-id="98def2646e342d96d44fe0b3368f56e1">
+                <div class="sl-block-style" style="z-index: 15; opacity: 0.9;">
+                    <div class="sl-block-content sl-block-group-content current-visible" style="transform-origin: 240px 324px; z-index: 15;">
+                        <div class="sl-block" data-block-type="shape" style="width: 480px; height: 504px; left: 0px; top: 72px;" data-block-id="af3b606220702afb614abfe017b14605" data-name="shape-b20015">
+                            <div class="sl-block-content" data-shape-type="rect" data-shape-fill-color="rgba(119, 17, 38, 0.9)" data-shape-stretch="true" style="z-index: 16;" data-shape-corner-radius="15px"><svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 480 504">
+
+                                    <rect width="480" height="504" rx="15" ry="15" class="shape-element" fill="rgba(119, 17, 38, 0.9)"></rect>
+                                </svg></div>
+                        </div>
+                        <div class="sl-block" data-block-type="text" style="width: 465px; left: 8.5px; top: 84.25px; height: auto;" data-name="text-a89808" data-block-id="e483193b4971d308b84d95322a8095c1">
+                            <div class="sl-block-content" data-placeholder-tag="h1" data-placeholder-text="Title Text" style="z-index: 17; font-size: 79%; text-align: left; color: rgb(238, 238, 238);" data-has-custom-html="">
+                                <h2 id="Section" style="text-align: center;"><b>{{Path}}</b></h2>
+                            </div>
+                        </div>
+                        <div class="sl-block" data-block-type="line" data-name="line-5baef2" style="width: auto; height: auto; min-width: 0px; min-height: 0px; left: 52px; top: 184.5px;" data-block-id="9d326b7f7df0e4f96db7e3ed7901e700">
+                            <div class="sl-block-content" data-line-x1="0" data-line-y1="0" data-line-x2="391" data-line-y2="0" data-line-color="#cccccc" data-line-width="6px" data-line-start-type="none" data-line-end-type="none" data-line-style="solid-rounded" style="z-index: 18;"><svg xmlns="http://www.w3.org/2000/svg" version="1.1" preserveAspectRatio="xMidYMid" width="391" height="1" viewBox="0 0 391 1">
+                                    <path class="line-element" fill="rgba(0,0,0,0)" stroke="#cccccc" stroke-width="6" stroke-linecap="round" d="M0 0 L391 0"></path>
+                                    <path class="line-skeleton" fill="rgba(0,0,0,0)" stroke="rgba(0,0,0,0)" d="M0 0 L391 0"></path>
+                                    <path class="line-hitarea" fill="rgba(0,0,0,0)" stroke="rgba(0,0,0,0)" stroke-width="15" d="M0 0 L391 0"></path>
+                                </svg></div>
+                        </div>
+                        <div class="sl-block" data-block-type="text" style="height: auto; width: 400px; left: 47.5px; top: 244.5px;" data-block-id="b8ec412998457380063cab2ac9b9e638" data-name="text-2037ec">
+                            <div class="sl-block-content" data-placeholder-tag="p" data-placeholder-text="Text" style="z-index: 19; color: rgb(238, 238, 238); text-align: center;" data-has-custom-html="">
+                                <h3 id="speaker"><strong><span style="font-size:1.0em">{{Project}}</span></strong></h3>
+                            </div>
+                        </div>
+                        <div class="sl-block" data-block-type="text" style="height: auto; width: 400px; left: 40.5px; top: 390.5px;" data-name="text-c1d118" data-block-id="1dbb7b37da422ef56b55a29275a9b0f3">
+                            <div class="sl-block-content" data-placeholder-tag="p" data-placeholder-text="Text" style="z-index: 20; font-size: 85%; color: rgb(238, 238, 238);" data-has-custom-html="">
+                                <h3 id="speaker"><span style="font-size:1.0em">{{Title}}</span></h3>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </span>
+    </span>
+{{/if}}
+<span class="fragment fade-up" data-fragment-index="0">
+    <span class="fragment fade-out" data-fragment-index="3">
+        <div class="sl-block sl-block-group" data-block-type="group" data-name="group-123bbe" data-block-id="1656ed64f3178a399fa02db60a0ca120">
+            <div class="sl-block-content sl-block-group-content" style="transform-origin: 640px 907.5px; z-index: 10;" data-fragment-index="0">
+                <div class="sl-block" data-block-type="shape" data-name="shape-195f4c" data-block-id="affe73a44af9d231ac4fe8ec734e4a49" style="width: 1280px; height: 99px; left: 0px; top: 648px;">
+                    <div class="sl-block-content" data-shape-type="rect" data-shape-fill-color="#004063" data-shape-stretch="true" style="z-index: 11;" data-shape-corner-radius="15px"><svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 1280 99">
+
+                            <rect width="1280" height="99" rx="15" ry="15" class="shape-element" fill="#004063"></rect>
+                        </svg></div>
+                </div>
+                <div class="sl-block" data-block-type="text" style="width: 447px; left: 120px; top: 653.5px; height: auto;" data-block-id="8b40acdf5f76d90b99e54fa187445cd1">
+                    <div class="sl-block-content" data-placeholder-tag="h1" data-placeholder-text="Title Text" style="z-index: 12; font-size: 85%; text-align: left; color: rgb(238, 238, 238);" data-has-custom-html="">
+                        <h2 id="Section"><strong><span style="font-size:1.0em;">{{Section}}</span></strong></h2>
+                    </div>
+                </div>
+                <div class="sl-block" data-block-type="text" data-name="text-94d0f0" data-block-id="20f40aa4f792ad245ed4a3f25e9151ba" style="height: auto; width: 80px; left: 40px; top: 648px;">
+                    <div class="sl-block-content" data-placeholder-tag="p" data-placeholder-text="Text" style="z-index: 13; text-align: center;" data-has-custom-html="">
+                        <h2 id="sectionIcon">{{emoji Section}}</h2>
+                    </div>
+                </div>
+                <div class="sl-block" data-block-type="text" data-name="text-58756b" data-block-id="728c05a5b86ee8db693cd62f31c0a741" style="height: auto; width: 610px; left: 560px; top: 653.5px;">
+                    <div class="sl-block-content" data-placeholder-tag="p" data-placeholder-text="Text" style="z-index: 14; font-size: 85%; color: rgb(238, 238, 238);" data-has-custom-html="">
+                        <h2 id="speaker" style="text-align:left"><span style="font-size:1.0em">{{Name}}</span></h2>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </span>
+</span>
+	</section>
+</script>
+
+<script id="handlebarsHelpers">
+
+	    Handlebars.registerHelper('emoji', function(text) {
+      // Example: Replace specific text with an emoji
+      if (text === 'Word') {
+        return '📔';
+      }
+      if (text === 'Humor') {
+        return '🤣';
+      }
+      if (text === 'Thought') {
+        return '💬';
+      }
+      if (text.startsWith('Speaker')) {
+        return '🎙️';
+      }
+      if (text.startsWith('Table')) {
+        return '❓';
+      }
+      if (text.includes('Eval')) {
+        return '📊';
+      }
+      if (text ==='Timer') {
+        return '⏰';
+      }
+      if (text ==='Ah-Counter') {
+        return '👂';
+      }
+      return "";
+    });
+</script>
+
+<script>
+	      obs.on("SceneItemEnableStateChanged", async function (event) {
+        const itemSource = await obs.call('GetSceneItemSource', {sceneName: event.sceneName, sceneItemId: event.sceneItemId })
+          // obs.call('GetSceneItemSource', {sceneName: event.sceneName, sceneItemId: event.sceneItemId }).then(data => {
+          //   console.log("Item source", data);
+          // }); 
+          console.log("state changed",event, itemSource);
+          //console.log("state changed",itemSource.sourceName);
+        switch(itemSource.sourceName){
+          case 'cursor':
+            break;
+          case 'keyHotkey':
+            if(event.sceneItemEnabled){
+              notSoWeird('Obnoxious');
+              timer = 3;
+            }
+            break;
+          case 'Change Camera':
+            console.log("change camera", event.sceneItemEnabled);
+            break;
+          case 'Next Slide':
+            console.log("next slide", event.sceneItemEnabled);
+			Reveal.next();
+            break;
+          default:
+            break;
+        }
+      })
+</script>
+</body>
+</html>
